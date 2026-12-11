@@ -1,0 +1,27 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# OCaml / Dune
+_build/
+*.install
+.merlin
+
+# Generated protobuf bindings (rebuilt via scripts/gen-proto.sh)
+core/lib/proto/*.ml
+core/lib/proto/*.mli
+
+# Node / Next.js
+web/node_modules/
+web/.next/
+web/out/
+site/node_modules/
+
+# Local runtime & secrets (never commit!)
+.env
+.env.*
+*.token
+*.key
+*.pem
+var/
+.zahl-local/

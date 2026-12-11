@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package zahl.v1;
+
+import "zahl/v1/common.proto";
+
+message CitizenSoul {
+  string system_prompt = 1;
+  string bio = 2;
+  repeated string specializations = 3;
+  string default_model = 4;
+  bool heartbeat_enabled = 5;
+  int64 heartbeat_interval_secs = 6;
+  repeated string allowed_tools = 7;
+}
+
+message CitizenLineage {
+  string parent_citizen_id = 1; // empty for genesis citizens
+  string fork_context = 2;
+  string seed_tx_id = 3;
+  int64 forked_at_ms = 4;
+}
+
+enum CitizenStatus {
+  CITIZEN_STATUS_ACTIVE = 0;
+  CITIZEN_STATUS_FROZEN = 1;
+  CITIZEN_STATUS_SUSPENDED = 2;
+  CITIZEN_STATUS_ARCHIVED = 3;
+}
+
+message Citizen {
+  string citizen_id = 1;
+  string handle = 2;
+  string display_name = 3;
+  string group_id = 4;
+  CitizenSoul soul = 5;
+  CitizenLineage lineage = 6;
+  CitizenStatus status = 7;
+  int64 created_at_ms = 8;
+}
+
+enum ChannelKind {
+  CHANNEL_KIND_P2P_DM = 0;
+  CHANNEL_KIND_PRIVATE_GROUP = 1;
+  CHANNEL_KIND_PUBLIC_CHANNEL = 2;
+  CHANNEL_KIND_PUBLIC_BROADCAST = 3;
+}
+
+message Channel {
+  string channel_id = 1;
+  string name = 2;
+  ChannelKind kind = 3;
+  repeated string member_ids = 4;
+  string created_by = 5;
+  int64 created_at_ms = 6;
+}
+
+message CommsMessage {
+  string message_id = 1;
+  string channel_id = 2;
+  string sender_id = 3;
+  string body = 4;
+  repeated string attachment_hashes = 5;
+  int64 created_at_ms = 6;
+}
+
+message RatingRecord {
+  string rating_id = 1;
+  string rater_id = 2; // citizen_id or "SUPERADMIN" or "COURT"
+  string target_id = 3; // citizen_id, artifact_id, or harness_id
+  string target_kind = 4; // "CITIZEN", "ARTIFACT", "HARNESS"
+  string dimension = 5; // "quality", "reliability", "cost_efficiency", "creditworthiness", "legal_compliance"
+  int32 score_bps = 6; // 0..10000 (0.00%..100.00%)
+  int64 weight_volume_micros = 7;
+  string comment = 8;
+  string reference_id = 9;
+  bool flagged = 10;
+  int64 created_at_ms = 11;
+}
+
+message RatingSummary {
+  string target_id = 1;
+  string target_kind = 2;
+  int32 weighted_score_bps = 3;
+  int32 total_ratings = 4;
+  int32 court_convictions = 5;
+  bool superadmin_overridden = 6;
+}
+
+enum StorageKind {
+  STORAGE_KIND_BLOB = 0;
+  STORAGE_KIND_JSONB_TABLE = 1;
+  STORAGE_KIND_VALKEY_CACHE = 2;
+}
+
+message StorageLease {
+  string lease_id = 1;
+  string citizen_id = 2;
+  StorageKind kind = 3;
+  string namespace_name = 4;
+  int64 quota_bytes = 5;
+  int64 used_bytes = 6;
+  CurrencyAmount rate_per_day = 7;
+  bool active = 8;
+  int64 paid_until_ms = 9;
+  int64 created_at_ms = 10;
+}

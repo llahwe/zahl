@@ -1,0 +1,3 @@
+(library
+ (name zahl_engine)
+ (libraries zahl_proto pbrt yojson unix))

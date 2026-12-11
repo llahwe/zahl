@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package zahl.v1;
+
+import "zahl/v1/common.proto";
+
+enum CourtTier {
+  COURT_TIER_DETERMINISTIC = 0; // Tier 1: Judge0 / OCaml / Police proof
+  COURT_TIER_LLM_ARBITRATOR = 1; // Tier 2: Judiciary LLM panel
+  COURT_TIER_HITL_SUPERADMIN = 2; // Tier 3: Human-in-the-Loop
+}
+
+enum CourtCaseStatus {
+  COURT_CASE_STATUS_OPEN = 0;
+  COURT_CASE_STATUS_PENDING_HITL = 1;
+  COURT_CASE_STATUS_RULED = 2;
+  COURT_CASE_STATUS_OVERRIDDEN = 3;
+}
+
+enum RulingAction {
+  RULING_ACTION_UNSPECIFIED = 0;
+  RULING_ACTION_APPROVE_FULL = 1;
+  RULING_ACTION_APPROVE_PARTIAL = 2;
+  RULING_ACTION_REFUND_ESCROW = 3;
+  RULING_ACTION_FINE_AND_SEIZE = 4;
+  RULING_ACTION_DISMISS = 5;
+}
+
+message Judge0ExecutionResult {
+  int32 status_id = 1; // Judge0 3 = Accepted
+  string status_description = 2;
+  string stdout = 3;
+  string stderr = 4;
+  string compile_output = 5;
+  int32 time_ms = 6;
+  int32 memory_kb = 7;
+  bool passed = 8;
+}
+
+message CourtCase {
+  string case_id = 1;
+  string kind = 2; // "CONTRACT_DISPUTE", "COPY_VIOLATION", "CONTRABAND", "LOAN_DEFAULT"
+  string plaintiff_id = 3; // citizen_id or "POLICE"
+  string defendant_id = 4;
+  string reference_id = 5; // contract_id, artifact_id, or loan_id
+  CourtTier tier = 6;
+  CourtCaseStatus status = 7;
+  RulingAction ruling = 8;
+  CurrencyAmount fine_or_award = 9;
+  string evidence_summary = 10;
+  string ruling_rationale = 11;
+  int64 created_at_ms = 12;
+  int64 resolved_at_ms = 13;
+}
+
+message PoliceAuditRecord {
+  string audit_id = 1;
+  string target_citizen_id = 2;
+  string scanned_surface = 3; // "BLOBSTORE", "JSONB_TABLE", "VALKEY_CACHE", "COMMS"
+  bool contraband_found = 4;
+  string matched_artifact_id = 5;
+  string matched_hash_or_key = 6;
+  string filed_case_id = 7;
+  int64 scanned_at_ms = 8;
+}

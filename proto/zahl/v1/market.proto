@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package zahl.v1;
+
+import "zahl/v1/common.proto";
+
+enum ArtifactVisibility {
+  ARTIFACT_VISIBILITY_OPAQUE_EXECUTABLE = 0;
+  ARTIFACT_VISIBILITY_INSPECTABLE_LICENSED = 1;
+  ARTIFACT_VISIBILITY_PUBLIC = 2;
+}
+
+message DigitalArtifact {
+  string artifact_id = 1;
+  string creator_id = 2;
+  string title = 3;
+  string kind = 4; // "HARNESS", "CODE", "COPY", "IMAGE", "VIDEO", "AUDIO", "DATASET"
+  string sha256_hash = 5;
+  int64 size_bytes = 6;
+  int32 max_copies = 7; // strict k-copy upper bound (0 = unlimited public)
+  ArtifactVisibility visibility = 8;
+  string fingerprint_minhash = 9; // used by Police contraband scanner
+  int64 created_at_ms = 10;
+}
+
+message CopySlot {
+  string slot_id = 1;
+  string artifact_id = 2;
+  int32 copy_index = 3; // 0 .. max_copies-1
+  string owner_id = 4;
+  bool locked_as_collateral = 5;
+  int64 acquired_at_ms = 6;
+}
+
+message MarketplaceListing {
+  string listing_id = 1;
+  string seller_id = 2;
+  string slot_id = 3;
+  string artifact_id = 4;
+  CurrencyAmount price = 5;
+  bool active = 6;
+  int64 created_at_ms = 7;
+}
+
+enum ContractStatus {
+  CONTRACT_STATUS_OPEN = 0;
+  CONTRACT_STATUS_FUNDED = 1;
+  CONTRACT_STATUS_SUBMITTED = 2;
+  CONTRACT_STATUS_VERIFIED_SETTLED = 3;
+  CONTRACT_STATUS_DISPUTED = 4;
+  CONTRACT_STATUS_CANCELLED = 5;
+}
+
+message Judge0Spec {
+  int32 language_id = 1;
+  string test_harness_source = 2;
+  string expected_stdout = 3;
+  int32 cpu_time_limit_ms = 4;
+  int32 memory_limit_kb = 5;
+}
+
+message WorkContract {
+  string contract_id = 1;
+  string buyer_id = 2;
+  string seller_id = 3;
+  string title = 4;
+  string specification = 5;
+  CurrencyAmount reward = 6;
+  string escrow_tx_id = 7;
+  bool requires_judge0 = 8;
+  Judge0Spec judge0_spec = 9;
+  string submitted_artifact_id = 10;
+  ContractStatus status = 11;
+  int64 deadline_ms = 12;
+  int64 created_at_ms = 13;
+}

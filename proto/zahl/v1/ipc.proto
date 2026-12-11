@@ -1,0 +1,290 @@
+syntax = "proto3";
+
+package zahl.v1;
+
+import "zahl/v1/common.proto";
+import "zahl/v1/bank.proto";
+import "zahl/v1/society.proto";
+import "zahl/v1/market.proto";
+import "zahl/v1/court.proto";
+
+// Typed RPC envelope sent over length-prefixed Unix Domain Socket
+// between zahl-be-gateway (Rust) and zahl-be-core (OCaml 5).
+message CoreRequest {
+  string request_id = 1;
+  string actor_id = 2; // "SUPERADMIN", "POLICE", "SYSTEM", or citizen_id
+  oneof payload {
+    PingReq ping = 10;
+    CreateCitizenReq create_citizen = 11;
+    ForkCitizenReq fork_citizen = 12;
+    ListCitizensReq list_citizens = 13;
+    GetBalanceReq get_balance = 14;
+    MintCurrencyReq mint_currency = 15;
+    TransferReq transfer = 16;
+    SetSpendingPolicyReq set_spending_policy = 17;
+    ReserveOpenRouterReq reserve_openrouter = 18;
+    SettleOpenRouterReq settle_openrouter = 19;
+    ResetCircuitBreakerReq reset_circuit_breaker = 20;
+    CreateLoanReq create_loan = 21;
+    ProcessLoanInstallmentReq process_loan_installment = 22;
+    MintArtifactReq mint_artifact = 23;
+    CheckBlobAccessReq check_blob_access = 24;
+    ListSlotReq list_slot = 25;
+    BuyListingReq buy_listing = 26;
+    CreateContractReq create_contract = 27;
+    SubmitContractResultReq submit_contract_result = 28;
+    RunPoliceAuditReq run_police_audit = 29;
+    HitlOverrideReq hitl_override = 30;
+    SubmitRatingReq submit_rating = 31;
+    SendCommsMessageReq send_comms_message = 32;
+    LeaseStorageReq lease_storage = 33;
+    ListLedgerReq list_ledger = 34;
+    ListCourtCasesReq list_court_cases = 35;
+  }
+}
+
+message CoreResponse {
+  string request_id = 1;
+  bool ok = 2;
+  ApiError error = 3;
+  oneof payload {
+    PingResp ping = 10;
+    CitizenResp citizen = 11;
+    ListCitizensResp list_citizens = 12;
+    BalanceResp balance = 13;
+    JournalTxResp journal_tx = 14;
+    SpendingPolicyResp spending_policy = 15;
+    OpenRouterReserveResp openrouter_reserve = 16;
+    CircuitBreakerResp circuit_breaker = 17;
+    LoanResp loan = 18;
+    ArtifactMintResp artifact_mint = 19;
+    BlobAccessResp blob_access = 20;
+    ListingResp listing = 21;
+    ContractResp contract = 22;
+    PoliceAuditResp police_audit = 23;
+    CourtCaseResp court_case = 24;
+    RatingSummaryResp rating_summary = 25;
+    CommsMessageResp comms_message = 26;
+    StorageLeaseResp storage_lease = 27;
+    ListLedgerResp list_ledger = 28;
+    ListCourtCasesResp list_court_cases = 29;
+  }
+}
+
+message PingReq {}
+message PingResp {
+  string core_version = 1;
+  int64 uptime_ms = 2;
+  int32 citizen_count = 3;
+  int32 ledger_tx_count = 4;
+}
+
+message CreateCitizenReq {
+  string handle = 1;
+  string display_name = 2;
+  string group_id = 3;
+  CitizenSoul soul = 4;
+  int64 initial_zusd_micros = 5;
+}
+
+message ForkCitizenReq {
+  string parent_citizen_id = 1;
+  string child_handle = 2;
+  string child_display_name = 3;
+  string fork_context = 4;
+  int64 seed_zusd_micros = 5;
+  string memory_summary_append = 6;
+}
+
+message ListCitizensReq {}
+message CitizenResp { Citizen citizen = 1; }
+message ListCitizensResp { repeated Citizen citizens = 1; }
+
+message GetBalanceReq {
+  string account_id = 1;
+  string currency = 2;
+}
+message BalanceResp {
+  string account_id = 1;
+  CurrencyAmount balance = 2;
+  CircuitBreakerState breaker = 3;
+}
+
+message MintCurrencyReq {
+  string ticker = 1;
+  string name = 2;
+  string recipient_account_id = 3;
+  int64 amount_micros = 4;
+}
+
+message TransferReq {
+  string from_account_id = 1;
+  string to_account_id = 2;
+  CurrencyAmount amount = 3;
+  string memo = 4;
+}
+message JournalTxResp { JournalTx tx = 1; }
+
+message SetSpendingPolicyReq { SpendingPolicy policy = 1; }
+message SpendingPolicyResp { SpendingPolicy policy = 1; }
+
+message ReserveOpenRouterReq {
+  string citizen_id = 1;
+  int64 estimated_cost_micros = 2;
+  string model_id = 3;
+}
+message OpenRouterReserveResp {
+  string reservation_id = 1;
+  int64 reserved_micros = 2;
+  CircuitBreakerState breaker = 3;
+}
+
+message SettleOpenRouterReq {
+  string reservation_id = 1;
+  int64 actual_cost_micros = 2;
+}
+
+message ResetCircuitBreakerReq {
+  string target_id = 1;
+}
+message CircuitBreakerResp { CircuitBreakerState breaker = 1; }
+
+message CreateLoanReq {
+  string lender_id = 1;
+  string borrower_id = 2;
+  CurrencyAmount principal = 3;
+  int32 apr_bps = 4;
+  int64 repayment_interval_ms = 5;
+  int32 total_installments = 6;
+  int64 late_penalty_micros = 7;
+  repeated CollateralLock collateral = 8;
+}
+message ProcessLoanInstallmentReq {
+  string loan_id = 1;
+  bool force_default_check = 2;
+}
+message LoanResp { LoanContract loan = 1; }
+
+message MintArtifactReq {
+  string creator_id = 1;
+  string title = 2;
+  string kind = 3;
+  string sha256_hash = 4;
+  int64 size_bytes = 5;
+  int32 max_copies = 6;
+  ArtifactVisibility visibility = 7;
+  string fingerprint_minhash = 8;
+}
+message ArtifactMintResp {
+  DigitalArtifact artifact = 1;
+  repeated CopySlot slots = 2;
+}
+
+message CheckBlobAccessReq {
+  string citizen_id = 1;
+  string sha256_hash = 2;
+  bool wants_raw_read = 3;
+}
+message BlobAccessResp {
+  bool allowed = 1;
+  string reason = 2;
+  string slot_id = 3;
+}
+
+message ListSlotReq {
+  string seller_id = 1;
+  string slot_id = 2;
+  CurrencyAmount price = 3;
+}
+message BuyListingReq {
+  string buyer_id = 1;
+  string listing_id = 2;
+}
+message ListingResp {
+  MarketplaceListing listing = 1;
+  CopySlot transferred_slot = 2;
+}
+
+message CreateContractReq {
+  string buyer_id = 1;
+  string seller_id = 2;
+  string title = 3;
+  string specification = 4;
+  CurrencyAmount reward = 5;
+  bool requires_judge0 = 6;
+  Judge0Spec judge0_spec = 7;
+  int64 deadline_ms = 8;
+}
+
+message SubmitContractResultReq {
+  string contract_id = 1;
+  string submitted_artifact_id = 2;
+  bool has_judge0_result = 3;
+  Judge0ExecutionResult judge0_result = 4;
+  bool contested = 5;
+}
+message ContractResp {
+  WorkContract contract = 1;
+  CourtCase escalated_case = 2;
+}
+
+message RunPoliceAuditReq {
+  string target_citizen_id = 1;
+  string scanned_surface = 2;
+  repeated string observed_hashes = 3;
+  repeated string observed_fingerprints = 4;
+}
+message PoliceAuditResp {
+  PoliceAuditRecord audit = 1;
+  CourtCase filed_case = 2;
+}
+
+message HitlOverrideReq {
+  string case_id = 1;
+  RulingAction ruling = 2;
+  CurrencyAmount fine_or_award = 3;
+  string rationale = 4;
+}
+message CourtCaseResp { CourtCase court_case = 1; }
+
+message SubmitRatingReq {
+  string rater_id = 1;
+  string target_id = 2;
+  string target_kind = 3;
+  string dimension = 4;
+  int32 score_bps = 5;
+  int64 weight_volume_micros = 6;
+  string comment = 7;
+  string reference_id = 8;
+  bool is_superadmin_override = 9;
+}
+message RatingSummaryResp { RatingSummary summary = 1; }
+
+message SendCommsMessageReq {
+  string channel_id = 1;
+  string channel_name = 2;
+  ChannelKind channel_kind = 3;
+  repeated string member_ids = 4;
+  string sender_id = 5;
+  string body = 6;
+  repeated string attachment_hashes = 7;
+}
+message CommsMessageResp {
+  Channel channel = 1;
+  CommsMessage message = 2;
+}
+
+message LeaseStorageReq {
+  string citizen_id = 1;
+  StorageKind kind = 2;
+  string namespace_name = 3;
+  int64 quota_bytes = 4;
+  int32 days = 5;
+}
+message StorageLeaseResp { StorageLease lease = 1; }
+
+message ListLedgerReq { int32 limit = 1; }
+message ListLedgerResp { repeated JournalTx txs = 1; }
+
+message ListCourtCasesReq { bool only_pending_hitl = 1; }
+message ListCourtCasesResp { repeated CourtCase cases = 1; }

@@ -1,0 +1,129 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: zahl-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zahl
+      POSTGRES_USER: zahl
+      POSTGRES_PASSWORD: ${ZAHL_PG_PASSWORD:-zahl_local_dev_change_me}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - zahl_pg_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zahl -d zahl"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - zahl_internal
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: zahl-valkey
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - zahl_valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - zahl_internal
+
+  judge0-db:
+    image: postgres:16-alpine
+    container_name: zahl-judge0-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: ${JUDGE0_PG_PASSWORD:-judge0_internal_only}
+    volumes:
+      - judge0_pg_data:/var/lib/postgresql/data
+    networks:
+      - judge0_isolated
+
+  judge0-redis:
+    image: valkey/valkey:8-alpine
+    container_name: zahl-judge0-redis
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "no"]
+    networks:
+      - judge0_isolated
+
+  judge0-server:
+    image: judge0/judge0:1.13.1
+    container_name: zahl-judge0-server
+    restart: unless-stopped
+    privileged: true
+    environment:
+      REDIS_HOST: judge0-redis
+      POSTGRES_HOST: judge0-db
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: ${JUDGE0_PG_PASSWORD:-judge0_internal_only}
+      ENABLE_WAIT_RESULT: "true"
+      ALLOW_ENABLE_NETWORK: "false"
+      MAX_CPU_TIME_LIMIT: "10"
+      MAX_MEMORY_LIMIT: "512000"
+    ports:
+      - "127.0.0.1:2358:2358"
+    depends_on:
+      - judge0-db
+      - judge0-redis
+    networks:
+      - zahl_internal
+      - judge0_isolated
+
+  judge0-worker:
+    image: judge0/judge0:1.13.1
+    container_name: zahl-judge0-worker
+    restart: unless-stopped
+    command: ["./scripts/workers"]
+    privileged: true
+    environment:
+      REDIS_HOST: judge0-redis
+      POSTGRES_HOST: judge0-db
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: ${JUDGE0_PG_PASSWORD:-judge0_internal_only}
+      ALLOW_ENABLE_NETWORK: "false"
+    depends_on:
+      - judge0-db
+      - judge0-redis
+    networks:
+      - judge0_isolated
+
+  chromium:
+    image: chromedp/headless-shell:latest
+    container_name: zahl-chromium
+    restart: unless-stopped
+    shm_size: "1gb"
+    ports:
+      - "127.0.0.1:9222:9222"
+    command:
+      - "--remote-debugging-address=0.0.0.0"
+      - "--remote-debugging-port=9222"
+      - "--no-sandbox"
+      - "--disable-dev-shm-usage"
+    networks:
+      - zahl_internal
+
+volumes:
+  zahl_pg_data:
+  zahl_valkey_data:
+  judge0_pg_data:
+
+networks:
+  zahl_internal:
+    driver: bridge
+  judge0_isolated:
+    driver: bridge
+    internal: true

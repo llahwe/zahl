@@ -1,0 +1,3 @@
+(executable
+ (name main)
+ (libraries zahl_engine zahl_proto eio eio_main pbrt unix))

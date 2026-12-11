@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package zahl.v1;
+
+import "zahl/v1/common.proto";
+
+message LedgerLine {
+  string account_id = 1;
+  string currency = 2;
+  // Positive = credit, Negative = debit. Sum across a JournalTx for each currency MUST be 0.
+  int64 delta_micros = 3;
+}
+
+message JournalTx {
+  string tx_id = 1;
+  string kind = 2; // "MINT", "TRANSFER", "ESCROW_HOLD", "ESCROW_RELEASE", "OPENROUTER_SPEND", "LOAN_DISBURSE", "LOAN_REPAY", "FORK_SEED", "FINE", "STORAGE_RENT", "OVERRIDE"
+  string memo = 3;
+  repeated LedgerLine lines = 4;
+  string reference_id = 5; // contract_id, loan_id, case_id, citizen_id, etc.
+  int64 created_at_ms = 6;
+}
+
+message SpendingPolicy {
+  string target_id = 1; // citizen_id or group_id
+  bool is_group = 2;
+  int64 daily_cap_micros = 3;
+  int64 monthly_cap_micros = 4;
+  int64 burst_window_secs = 5;
+  int64 burst_max_micros = 6;
+  int32 burst_max_calls = 7;
+}
+
+enum CircuitBreakerStatus {
+  CIRCUIT_BREAKER_STATUS_CLOSED = 0;
+  CIRCUIT_BREAKER_STATUS_OPEN = 1;
+}
+
+message CircuitBreakerState {
+  string target_id = 1;
+  CircuitBreakerStatus status = 2;
+  string trip_reason = 3;
+  int64 tripped_at_ms = 4;
+  int64 daily_spent_micros = 5;
+  int64 monthly_spent_micros = 6;
+}
+
+enum LoanStatus {
+  LOAN_STATUS_UNSPECIFIED = 0;
+  LOAN_STATUS_ACTIVE = 1;
+  LOAN_STATUS_REPAID = 2;
+  LOAN_STATUS_DEFAULTED = 3;
+  LOAN_STATUS_LIQUIDATED = 4;
+}
+
+message CollateralLock {
+  string kind = 1; // "CURRENCY", "COPY_SLOT", "STORAGE_DEPOSIT"
+  string asset_ref = 2; // currency ticker or copy_slot_id
+  int64 amount_micros = 3;
+}
+
+message LoanContract {
+  string loan_id = 1;
+  string lender_id = 2; // "CENTRAL_BANK" or citizen_id
+  string borrower_id = 3;
+  CurrencyAmount principal = 4;
+  int32 apr_bps = 5; // basis points, e.g. 500 = 5.00%
+  int64 repayment_interval_ms = 6;
+  int32 total_installments = 7;
+  int32 paid_installments = 8;
+  int64 remaining_micros = 9;
+  int64 late_penalty_micros = 10;
+  repeated CollateralLock collateral = 11;
+  LoanStatus status = 12;
+  int64 next_due_at_ms = 13;
+  int64 created_at_ms = 14;
+}
