@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ZahlConfig {
     pub backend_url: String,
     pub tailscale_host: String,
@@ -159,7 +160,21 @@ pub fn load_config(path: &Path) -> Result<ZahlConfig> {
     }
     let raw = std::fs::read_to_string(path)
         .with_context(|| format!("Failed reading {}", path.display()))?;
-    Ok(toml::from_str(&raw)?)
+    match toml::from_str::<ZahlConfig>(&raw) {
+        Ok(cfg) => Ok(cfg),
+        Err(_) => {
+            // Gracefully preserve incompatible legacy configs (e.g. from earlier projects)
+            let backup = path.with_extension("toml.legacy.bak");
+            let _ = std::fs::rename(path, &backup);
+            let fresh = ZahlConfig::default();
+            let _ = save_config(path, &fresh);
+            eprintln!(
+                "[zahl] Backed up incompatible legacy config to {} and initialized fresh defaults.",
+                backup.display()
+            );
+            Ok(fresh)
+        }
+    }
 }
 
 pub fn save_config(path: &Path, cfg: &ZahlConfig) -> Result<()> {

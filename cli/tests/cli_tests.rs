@@ -84,3 +84,18 @@ fn object_editor_type_validation() {
     let bad_pol = r#"{"target_id":"cit-1","daily_cap_micros":-1}"#;
     assert!(validate_zahl_object_json("policy", bad_pol).is_err());
 }
+
+#[test]
+fn load_config_handles_partial_and_legacy_files_gracefully() {
+    let dir = std::env::temp_dir().join(format!("zahl-cfg-legacy-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cfg_p = dir.join("config.toml");
+
+    // Partial/legacy config missing `backend_url` should fall back cleanly to defaults
+    std::fs::write(&cfg_p, "# Legacy Bloomberg config\nsec_user_agent = \"test@example.com\"\n").unwrap();
+    let loaded = load_config(&cfg_p).unwrap();
+    assert_eq!(loaded.backend_url, "http://127.0.0.1:8420");
+    assert_eq!(loaded.op_vault, "Zahl");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
