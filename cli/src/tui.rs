@@ -204,8 +204,7 @@ pub async fn run_tui(cfg: &ZahlConfig) -> Result<()> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    let res = (|| -> Result<()> {
-        let rt_handle = tokio::runtime::Handle::current();
+    let res: Result<()> = async {
         loop {
             terminal.draw(|f| {
                 let area = f.area();
@@ -490,11 +489,11 @@ pub async fn run_tui(cfg: &ZahlConfig) -> Result<()> {
                         KeyCode::Char('5') => active_tab = ActiveTab::ObjectEditor,
                         KeyCode::Char('6') => active_tab = ActiveTab::AssistantChat,
                         KeyCode::Char('r') => {
-                            snap = rt_handle.block_on(fetch_snapshot(&client));
+                            snap = fetch_snapshot(&client).await;
                         }
                         KeyCode::Char('p') => {
-                            let _ = rt_handle.block_on(client.run_police_patrol());
-                            snap = rt_handle.block_on(fetch_snapshot(&client));
+                            let _ = client.run_police_patrol().await;
+                            snap = fetch_snapshot(&client).await;
                             snap.status_line = "Police Patrol sweep completed!".into();
                         }
                         KeyCode::Char('v') if active_tab == ActiveTab::ObjectEditor => {
@@ -511,20 +510,22 @@ pub async fn run_tui(cfg: &ZahlConfig) -> Result<()> {
                         KeyCode::Char('c') if active_tab == ActiveTab::ObjectEditor => {
                             match validate_zahl_object_json("citizen", &editor_draft) {
                                 Ok(v) => {
-                                    let res = rt_handle.block_on(client.create_citizen(
-                                        v["handle"].as_str().unwrap_or("agent"),
-                                        v["display_name"].as_str().unwrap_or("Agent"),
-                                        v["group_id"].as_str().unwrap_or("default"),
-                                        v["system_prompt"].as_str().unwrap_or(""),
-                                        v["initial_zusd_micros"].as_i64().unwrap_or(0),
-                                    ));
+                                    let res = client
+                                        .create_citizen(
+                                            v["handle"].as_str().unwrap_or("agent"),
+                                            v["display_name"].as_str().unwrap_or("Agent"),
+                                            v["group_id"].as_str().unwrap_or("default"),
+                                            v["system_prompt"].as_str().unwrap_or(""),
+                                            v["initial_zusd_micros"].as_i64().unwrap_or(0),
+                                        )
+                                        .await;
                                     match res {
                                         Ok(out) if out["ok"] == true => {
                                             editor_validation = format!(
                                                 "COMMITTED! New citizen_id = {}",
                                                 out["citizen_id"].as_str().unwrap_or("")
                                             );
-                                            snap = rt_handle.block_on(fetch_snapshot(&client));
+                                            snap = fetch_snapshot(&client).await;
                                         }
                                         Ok(out) => {
                                             editor_validation =
@@ -544,7 +545,8 @@ pub async fn run_tui(cfg: &ZahlConfig) -> Result<()> {
             }
         }
         Ok(())
-    })();
+    }
+    .await;
 
     disable_raw_mode()?;
     execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
