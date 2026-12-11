@@ -1,6 +1,10 @@
 pub mod api;
 pub mod blobstore;
+pub mod browser;
+pub mod events;
 pub mod ipc;
 pub mod judge0;
+pub mod mcp;
 pub mod openrouter;
+pub mod runtime;
 pub mod secrets;

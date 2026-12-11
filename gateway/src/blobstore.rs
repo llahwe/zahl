@@ -26,6 +26,10 @@ impl BlobStore {
         }
     }
 
+    pub fn root_path(&self) -> &Path {
+        &self.root
+    }
+
     fn blob_path(&self, sha256: &str) -> Result<PathBuf> {
         if sha256.len() != 64 || !sha256.chars().all(|c| c.is_ascii_hexdigit()) {
             return Err(anyhow!("Invalid SHA-256 hex digest"));

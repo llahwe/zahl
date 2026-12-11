@@ -1,17 +1,25 @@
 use crate::blobstore::BlobStore;
+use crate::browser::{BrowserInputEvent, BrowserManager};
+use crate::events::EventBus;
 use crate::ipc::CoreClient;
 use crate::judge0::Judge0Client;
+use crate::mcp::{handle_mcp, JsonRpcRequest};
 use crate::openrouter::{OpenRouterChatRequest, OpenRouterProxy};
+use crate::runtime::{SocietyRuntime, WakeCitizenRequest};
 use crate::secrets::{CapabilityClaims, SecretBroker};
+use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::Utc;
+use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::convert::Infallible;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
 use zahl_proto::v1::*;
@@ -23,6 +31,9 @@ pub struct AppState {
     pub secrets: SecretBroker,
     pub openrouter: OpenRouterProxy,
     pub judge0: Judge0Client,
+    pub events: EventBus,
+    pub runtime: SocietyRuntime,
+    pub browser: BrowserManager,
     pub bearer_token: String,
 }
 
@@ -98,6 +109,16 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/storage/leases", post(lease_storage))
         .route("/api/v1/secrets/capability-token", post(mint_capability_token))
         .route("/api/v1/openrouter/chat", post(openrouter_chat))
+        // Milestone 2: Real-time Event Bus (SSE), Citizen Runtime, Police Patrol, Chrome CDP & MCP
+        .route("/api/v1/events/stream", get(events_stream))
+        .route("/api/v1/runtime/wake/{citizen_id}", post(wake_citizen_handler))
+        .route("/api/v1/police/patrol", post(police_patrol_handler))
+        .route("/api/v1/browser/sessions", post(browser_create_session).get(browser_list_sessions))
+        .route("/api/v1/browser/sessions/{session_id}", delete(browser_close_session))
+        .route("/api/v1/browser/sessions/{session_id}/navigate", post(browser_navigate))
+        .route("/api/v1/browser/sessions/{session_id}/takeover", post(browser_takeover))
+        .route("/api/v1/browser/sessions/{session_id}/ws", get(browser_ws_handler))
+        .route("/mcp", post(mcp_handler))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -1491,4 +1512,268 @@ async fn openrouter_chat(
             Json(json!({ "ok": false, "error": e.to_string() })),
         ),
     }
+}
+
+// ------------------------------------------------------------------
+// Milestone 2 Handlers: SSE Events, Runtime, Police Patrol, Browser CDP & MCP
+// ------------------------------------------------------------------
+
+async fn events_stream(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+) -> Result<
+    Sse<impl futures_util::Stream<Item = Result<SseEvent, Infallible>>>,
+    (StatusCode, Json<serde_json::Value>),
+> {
+    check_auth(&headers, &st.bearer_token)?;
+    let rx = st.events.subscribe();
+    let stream = async_stream_events(rx);
+    Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+}
+
+fn async_stream_events(
+    rx: tokio::sync::broadcast::Receiver<crate::events::SocietyEvent>,
+) -> impl futures_util::Stream<Item = Result<SseEvent, Infallible>> {
+    futures_util::stream::unfold(rx, |mut rx| async move {
+        loop {
+            match rx.recv().await {
+                Ok(ev) => {
+                    let data = serde_json::to_string(&ev).unwrap_or_else(|_| "{}".into());
+                    let sse = SseEvent::default().event(ev.topic).data(data);
+                    return Some((Ok(sse), rx));
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+            }
+        }
+    })
+}
+
+async fn wake_citizen_handler(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Path(citizen_id): Path<String>,
+    Json(req): Json<WakeCitizenRequest>,
+) -> impl IntoResponse {
+    if let Err(e) = check_auth(&headers, &st.bearer_token) {
+        return e;
+    }
+    match st.runtime.wake_citizen(&citizen_id, req).await {
+        Ok(res) => (StatusCode::OK, Json(json!({ "ok": true, "result": res }))),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": e.to_string() })),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+struct PatrolBody {
+    #[serde(default)]
+    citizen_ids: Option<Vec<String>>,
+}
+
+async fn police_patrol_handler(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(b): Json<PatrolBody>,
+) -> impl IntoResponse {
+    if let Err(e) = check_auth(&headers, &st.bearer_token) {
+        return e;
+    }
+    match st
+        .runtime
+        .run_police_patrol(st.blobs.root_path(), b.citizen_ids)
+        .await
+    {
+        Ok(reports) => (StatusCode::OK, Json(json!({ "ok": true, "reports": reports }))),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e.to_string() })),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+struct CreateBrowserBody {
+    citizen_id: String,
+    #[serde(default = "default_url")]
+    url: String,
+    #[serde(default = "default_w")]
+    viewport_width: u32,
+    #[serde(default = "default_h")]
+    viewport_height: u32,
+}
+fn default_url() -> String {
+    "about:blank".into()
+}
+fn default_w() -> u32 {
+    1280
+}
+fn default_h() -> u32 {
+    720
+}
+
+async fn browser_create_session(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(b): Json<CreateBrowserBody>,
+) -> impl IntoResponse {
+    if let Err(e) = check_auth(&headers, &st.bearer_token) {
+        return e;
+    }
+    match st
+        .browser
+        .create_session(&b.citizen_id, &b.url, b.viewport_width, b.viewport_height)
+        .await
+    {
+        Ok(info) => (StatusCode::CREATED, Json(json!({ "ok": true, "session": info }))),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e.to_string() })),
+        ),
+    }
+}
+
+async fn browser_list_sessions(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    if let Err(e) = check_auth(&headers, &st.bearer_token) {
+        return e;
+    }
+    let sessions = st.browser.list_sessions().await;
+    (StatusCode::OK, Json(json!({ "ok": true, "sessions": sessions })))
+}
+
+async fn browser_close_session(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+) -> impl IntoResponse {
+    if let Err(e) = check_auth(&headers, &st.bearer_token) {
+        return e;
+    }
+    match st.browser.close_session(&session_id).await {
+        Ok(closed) => (StatusCode::OK, Json(json!({ "ok": true, "closed": closed }))),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e.to_string() })),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+struct BrowserNavigateBody {
+    url: String,
+    #[serde(default)]
+    is_human: bool,
+}
+
+async fn browser_navigate(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+    Json(b): Json<BrowserNavigateBody>,
+) -> impl IntoResponse {
+    if let Err(e) = check_auth(&headers, &st.bearer_token) {
+        return e;
+    }
+    let actor = actor_from_headers(&headers);
+    let is_human = b.is_human || actor == "SUPERADMIN";
+    match st.browser.navigate(&session_id, &b.url, is_human).await {
+        Ok(info) => (StatusCode::OK, Json(json!({ "ok": true, "session": info }))),
+        Err(e) => {
+            let msg = e.to_string();
+            let code = if msg.starts_with("LOCKED:") {
+                StatusCode::LOCKED
+            } else {
+                StatusCode::NOT_FOUND
+            };
+            (code, Json(json!({ "ok": false, "error": msg })))
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct TakeoverBody {
+    enabled: bool,
+}
+
+async fn browser_takeover(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+    Json(b): Json<TakeoverBody>,
+) -> impl IntoResponse {
+    if let Err(e) = check_auth(&headers, &st.bearer_token) {
+        return e;
+    }
+    match st.browser.set_takeover(&session_id, b.enabled).await {
+        Ok(info) => (StatusCode::OK, Json(json!({ "ok": true, "session": info }))),
+        Err(e) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "ok": false, "error": e.to_string() })),
+        ),
+    }
+}
+
+async fn browser_ws_handler(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+    ws: WebSocketUpgrade,
+) -> impl IntoResponse {
+    if let Err(e) = check_auth(&headers, &st.bearer_token) {
+        return e.into_response();
+    }
+    ws.on_upgrade(move |socket| handle_browser_ws(st, session_id, socket))
+}
+
+async fn handle_browser_ws(st: AppState, session_id: String, socket: WebSocket) {
+    let Ok((initial_frame, mut rx)) = st.browser.subscribe_frames(&session_id).await else {
+        return;
+    };
+    let (mut sender, mut receiver) = socket.split();
+
+    // Send initial frame immediately on connect
+    if let Ok(txt) = serde_json::to_string(&initial_frame) {
+        let _ = sender.send(WsMessage::Text(txt.into())).await;
+    }
+
+    let send_task = tokio::spawn(async move {
+        while let Ok(frame) = rx.recv().await {
+            if let Ok(txt) = serde_json::to_string(&frame) {
+                if sender.send(WsMessage::Text(txt.into())).await.is_err() {
+                    break;
+                }
+            }
+        }
+    });
+
+    let browser = st.browser.clone();
+    let sid = session_id.clone();
+    while let Some(Ok(msg)) = receiver.next().await {
+        if let WsMessage::Text(txt) = msg {
+            if let Ok(ev) = serde_json::from_str::<BrowserInputEvent>(&txt) {
+                let _ = browser.dispatch_input(&sid, ev).await;
+            }
+        } else if let WsMessage::Close(_) = msg {
+            break;
+        }
+    }
+    send_task.abort();
+}
+
+async fn mcp_handler(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<JsonRpcRequest>,
+) -> impl IntoResponse {
+    if let Err(e) = check_auth(&headers, &st.bearer_token) {
+        return e;
+    }
+    let actor = actor_from_headers(&headers);
+    let resp = handle_mcp(&st, &actor, req).await;
+    (StatusCode::OK, Json(serde_json::to_value(resp).unwrap()))
 }

@@ -7,9 +7,12 @@ use std::time::Duration;
 use uuid::Uuid;
 use zahl_be_gateway::api::{router, AppState};
 use zahl_be_gateway::blobstore::BlobStore;
+use zahl_be_gateway::browser::BrowserManager;
+use zahl_be_gateway::events::EventBus;
 use zahl_be_gateway::ipc::CoreClient;
 use zahl_be_gateway::judge0::Judge0Client;
 use zahl_be_gateway::openrouter::OpenRouterProxy;
+use zahl_be_gateway::runtime::SocietyRuntime;
 use zahl_be_gateway::secrets::SecretBroker;
 
 struct CoreGuard(Child);
@@ -61,12 +64,29 @@ async fn e2e_rust_gateway_and_ocaml_core_full_society_flow() {
     let mut core_proc = Some(spawn_ocaml_core(&sock, &wal));
     wait_for_socket(&sock).await;
 
+    let core = Arc::new(CoreClient::new(&sock));
+    let blobs = BlobStore::new(&blob_root);
+    let secrets = SecretBroker::new(b"e2e-signing-key-32-bytes-minimum".to_vec(), "Zahl");
+    let openrouter = OpenRouterProxy::new(60, 100);
+    let judge0 = Judge0Client::new("http://127.0.0.1:2358");
+    let events = EventBus::new(128);
+    let runtime = SocietyRuntime::new(
+        core.clone(),
+        blobs.clone(),
+        secrets.clone(),
+        openrouter.clone(),
+        events.clone(),
+    );
+    let browser = BrowserManager::new("http://127.0.0.1:9222", events.clone());
     let state = AppState {
-        core: Arc::new(CoreClient::new(&sock)),
-        blobs: BlobStore::new(&blob_root),
-        secrets: SecretBroker::new(b"e2e-signing-key-32-bytes-minimum".to_vec(), "Zahl"),
-        openrouter: OpenRouterProxy::new(60, 100),
-        judge0: Judge0Client::new("http://127.0.0.1:2358"),
+        core,
+        blobs,
+        secrets,
+        openrouter,
+        judge0,
+        events,
+        runtime,
+        browser,
         bearer_token: bearer.to_string(),
     };
 
