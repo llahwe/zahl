@@ -1,0 +1,27 @@
+[Unit]
+Description=Zahl Rust Edge Gateway (zahl-be-gateway) — Bound strictly to Tailscale VPN
+After=network-online.target tailscaled.service zahl-be-core.service
+Requires=tailscaled.service zahl-be-core.service
+
+[Service]
+Type=simple
+User=zahl
+Group=zahl
+WorkingDirectory=/opt/zahl
+# Encrypted 1Password Service Account Token & Gateway Bearer Token via `systemd-creds encrypt`
+LoadCredentialEncrypted=op_service_account:/etc/credstore.encrypted/op_service_account
+LoadCredentialEncrypted=zahl_bearer_token:/etc/credstore.encrypted/zahl_bearer_token
+Environment=ZAHL_CORE_SOCKET=/run/zahl/zahl-core.sock
+Environment=ZAHL_BLOB_ROOT=/var/lib/zahl/blobs
+Environment=ZAHL_JUDGE0_URL=http://127.0.0.1:2358
+Environment=ZAHL_CHROMIUM_CDP_URL=http://127.0.0.1:9222
+Environment=ZAHL_OP_VAULT=Zahl
+ExecStart=/bin/bash -c 'export OP_SERVICE_ACCOUNT_TOKEN="$(cat $CREDENTIALS_DIRECTORY/op_service_account)"; export ZAHL_BEARER_TOKEN="$(cat $CREDENTIALS_DIRECTORY/zahl_bearer_token)"; TS_IP="$(tailscale ip -4 | head -n1)"; export ZAHL_GATEWAY_BIND="${TS_IP}:8420"; exec /opt/zahl/target/release/zahl-be-gateway'
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/zahl /run/zahl
+
+[Install]
+WantedBy=multi-user.target

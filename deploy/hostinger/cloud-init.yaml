@@ -1,0 +1,24 @@
+#cloud-config
+# Automated Hostinger KVM VPS Bootstrap for Zahl (zahl-be)
+# Boots directly onto your private Tailscale VPN with zero public TCP ports exposed.
+package_update: true
+package_upgrade: true
+packages:
+  - curl
+  - git
+  - build-essential
+  - ufw
+  - docker.io
+  - docker-compose-v2
+
+runcmd:
+  - useradd -r -m -s /bin/bash zahl || true
+  - usermod -aG docker zahl
+  - curl -fsSL https://tailscale.com/install.sh | sh
+  - tailscale up --authkey="${TAILSCALE_AUTH_KEY}" --hostname="zahl-be" --ssh
+  - git clone https://github.com/llahwe/zahl.git /opt/zahl
+  - chown -R zahl:zahl /opt/zahl
+  - cp /opt/zahl/deploy/hostinger/zahl-be-core.service /etc/systemd/system/
+  - cp /opt/zahl/deploy/hostinger/zahl-be-gateway.service /etc/systemd/system/
+  - systemctl daemon-reload
+  - bash /opt/zahl/deploy/hostinger/ufw-tailscale-lockdown.sh

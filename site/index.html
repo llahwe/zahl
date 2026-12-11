@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zahl — Personalized Recursive Agent Society</title>
+  <style>
+    :root {
+      --bg: #050811;
+      --panel: #0c1425;
+      --border: #1d2c4a;
+      --text: #eaf1fb;
+      --muted: #8ea1c2;
+      --accent: #38bdf8;
+      --emerald: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top center, #0e1d3a 0%, var(--bg) 58%);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+    }
+    main { max-width: 960px; margin: 0 auto; padding: 64px 24px 96px; }
+    .pill {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent);
+    }
+    h1 { font-size: clamp(2.4rem, 5vw, 3.8rem); line-height: 1.08; margin: 18px 0 14px; }
+    .sub { color: var(--muted); font-size: 1.15rem; max-width: 720px; }
+    .install-box {
+      margin: 34px 0;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .install-box code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1rem;
+      color: #6ee7b7;
+    }
+    .copy-btn {
+      background: linear-gradient(135deg, var(--accent), var(--emerald));
+      color: #031018;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 32px;
+    }
+    .card {
+      background: rgba(12, 20, 37, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card h3 { margin: 0 0 6px; font-size: 1rem; color: var(--accent); }
+    .card p { margin: 0; font-size: 0.92rem; color: var(--muted); }
+    footer { margin-top: 56px; color: var(--muted); font-size: 0.88rem; }
+    a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="pill">Open Source · Rust + OCaml 5 + Tailscale VPN</span>
+    <h1>A self-contained digital society of recursive agents — under your total control.</h1>
+    <p class="sub">
+      Zahl empowers intelligent Citizens to construct harnesses for code, research, browser automation,
+      and digital content inside an airtight Tailscale VPN governed by a Central Bank, k-copy Marketplace,
+      Police Contraband Inspector, and 3-Tier Court.
+    </p>
+
+    <div class="install-box">
+      <code id="cmd">curl -fsSL https://zahl.ai/install.sh | sh</code>
+      <button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('cmd').textContent); this.textContent='Copied!';">
+        Copy Install Command
+      </button>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Central Bank &amp; Circuit Breakers</h3>
+        <p>Append-only OCaml 5 double-entry ledger backed 1:1 by OpenRouter spend, with hard caps, instant circuit breakers, custom currencies, and collateralized loans.</p>
+      </div>
+      <div class="card">
+        <h3>Strict k-Copy Rights &amp; Police</h3>
+        <p>OCaml-enforced CopySlot ownership revokes seller blob access atomically upon sale, backed by randomized Police contraband storage sweeps.</p>
+      </div>
+      <div class="card">
+        <h3>3-Tier Court &amp; Judge0</h3>
+        <p>Automated contract verification in isolated Judge0 sandboxes, subjective LLM arbitration, and dictatorial Human-in-the-Loop superadmin overrides.</p>
+      </div>
+      <div class="card">
+        <h3>Zero Public Ports &amp; Zero Raw Keys</h3>
+        <p>Hostinger backend locked strictly to Tailscale VPN (UFW denies all public TCP ports) with 1Password vault-scoped ephemeral capability tokens.</p>
+      </div>
+      <div class="card">
+        <h3>Dwarf Fortress TUI &amp; Next.js Studio</h3>
+        <p>60fps Rust TUI with a free bundled local open-source LLM assistant plus local Next.js Web Studio streaming backend Headless Chrome live.</p>
+      </div>
+      <div class="card">
+        <h3>Works Out of the Box</h3>
+        <p><code>zahl init</code> guides you one calm screen at a time through 1Password, Tailscale, Hostinger, OpenRouter, and optional Chrome with full resumability.</p>
+      </div>
+    </div>
+
+    <footer>
+      Source on <a href="https://github.com/llahwe/zahl">github.com/llahwe/zahl</a> · Run <code>zahl init</code> after install.
+    </footer>
+  </main>
+</body>
+</html>

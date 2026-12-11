@@ -1,0 +1,24 @@
+[Unit]
+Description=Zahl OCaml 5 Institutional Engine (zahl-be-core)
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=zahl
+Group=zahl
+WorkingDirectory=/opt/zahl
+Environment=ZAHL_CORE_SOCKET=/run/zahl/zahl-core.sock
+Environment=ZAHL_CORE_WAL=/var/lib/zahl/core.wal
+RuntimeDirectory=zahl
+RuntimeDirectoryMode=0750
+StateDirectory=zahl
+StateDirectoryMode=0700
+ExecStart=/opt/zahl/core/_build/default/bin/main.exe
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/run/zahl /var/lib/zahl
+
+[Install]
+WantedBy=multi-user.target
